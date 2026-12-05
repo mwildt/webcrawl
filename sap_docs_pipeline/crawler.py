@@ -16,13 +16,24 @@ def normalize_url(url: str, keep_fragment: bool = False) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, fragment))
 
 
-def same_origin(url: str, base_url: str) -> bool:
+def within_base(url: str, base_url: str) -> bool:
+    """True if url is on the same origin AND within the base URL's path scope.
+
+    Base ending in '/' (directory): every path below it qualifies.
+    Base pointing at a page (e.g. /ref/spec): only that exact path qualifies
+    (fragments/queries ignored here, handled by normalize_url).
+    """
     a, b = urlsplit(url), urlsplit(base_url)
-    return (a.scheme, a.netloc) == (b.scheme, b.netloc)
+    if (a.scheme, a.netloc) != (b.scheme, b.netloc):
+        return False
+    bp = b.path or "/"
+    if bp.endswith("/"):
+        return a.path.startswith(bp)
+    return a.path == bp
 
 
 def discover_links(html: str, base_url: str, keep_fragments: bool = False) -> list[str]:
-    """All same-origin http(s) links on the page, deduped.
+    """All http(s) links on the page within the base URL's scope, deduped.
 
     Fragments are stripped unless keep_fragments is set — with hash-routed
     SPAs the fragment is the route, so each fragment URL is a distinct page.
@@ -31,7 +42,7 @@ def discover_links(html: str, base_url: str, keep_fragments: bool = False) -> li
     links = set()
     for a in soup.find_all("a", href=True):
         u = normalize_url(urljoin(base_url, a["href"]), keep_fragment=keep_fragments)
-        if u.startswith(("http://", "https://")) and same_origin(u, base_url):
+        if u.startswith(("http://", "https://")) and within_base(u, base_url):
             links.add(u)
     return sorted(links)
 
@@ -75,7 +86,8 @@ def crawl_discover(start_url: str, pages_dir: Path, depth: int,
                    use_playwright: bool = False, keep_fragments: bool = False) -> None:
     """BFS crawl: start URL, then links discovered on each page up to `depth` rounds.
 
-    Only same-origin links are followed. The queue is persisted in
+    Only links within the base URL's scope (same origin + path) are followed.
+    The queue is persisted in
     pages_dir/queue.json so an interrupted run can resume. With
     keep_fragments=True, hash-routed SPA URLs (#/route) count as distinct
     pages and should be crawled with use_playwright=True.

@@ -29,7 +29,8 @@ def cmd_crawl(args) -> None:
 
 def cmd_index(args) -> None:
     pages_dir = Path(args.pages_dir)
-    metas = sorted(p for p in pages_dir.glob("*.json") if p.name != "queue.json")
+    metas = sorted(p for p in pages_dir.glob("*.json")
+                   if p.name not in ("queue.json", "crawled.json"))
     htmls = [pages_dir / m["file"] for m in (json.loads(p.read_text()) for p in metas)]
     raw = [p.read_text(encoding="utf-8") for p in htmls]
 

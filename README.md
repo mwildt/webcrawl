@@ -15,8 +15,12 @@ python -m sap_docs_pipeline crawl --url https://doku.local/seite --pages-dir pag
 python -m sap_docs_pipeline crawl --url https://doku.local/seite --render
 # oder ganze Sitemap:
 python -m sap_docs_pipeline crawl --sitemap https://doku.local/sitemap.xml
-# oder rekursiv alle Links von einer Startseite (nur gleiche Origin):
-python -m sap_docs_pipeline crawl --url https://doku.local/ --discover --depth 2
+# oder rekursiv alle Links von einer Startseite — nur innerhalb der Basis-URL
+# (gleiche Origin UND Pfad-Scope: Basis https://x/ref/spec => nur /ref/spec,
+#  Basis https://x/docs/ => alles unter /docs/):
+python -m sap_docs_pipeline crawl --url https://go.dev/ref/spec --discover --depth 2
+# Achtung: --keep-fragments auf seiten mit TOC-Ankern erzeugt eine URL pro Anker
+# (bei Nicht-SPA-Seiten ohne --keep-fragments crawlen, Fragment wird gestrippt)
 # --depth = Anzahl Rekursionsrunden (Default 1): 0 = nur Startseite,
 # 1 = Startseite + deren Links, 2 = zusätzlich Links der Links usw.
 # Die Queue liegt in pages/queue.json, unterbrochene Läufe werden fortgesetzt.
