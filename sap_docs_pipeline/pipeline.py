@@ -4,11 +4,14 @@ from pathlib import Path
 
 from .boilerplate import clean_html, find_boilerplate_signatures
 from .chunker import chunk_page
-from .crawler import crawl
+from .crawler import crawl, crawl_discover
 from .indexer import Indexer
 
 
 def cmd_crawl(args) -> None:
+    if args.discover:
+        crawl_discover(args.url, Path(args.pages_dir), depth=args.depth, use_playwright=args.render)
+        return
     urls = [args.url]
     if args.sitemap:
         import xml.etree.ElementTree as ET
@@ -25,7 +28,7 @@ def cmd_crawl(args) -> None:
 
 def cmd_index(args) -> None:
     pages_dir = Path(args.pages_dir)
-    metas = sorted(pages_dir.glob("*.json"))
+    metas = sorted(p for p in pages_dir.glob("*.json") if p.name != "queue.json")
     htmls = [pages_dir / m["file"] for m in (json.loads(p.read_text()) for p in metas)]
     raw = [p.read_text(encoding="utf-8") for p in htmls]
 
@@ -59,9 +62,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="sap-docs-pipeline")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    c = sub.add_parser("crawl", help="crawl one URL or a whole sitemap")
+    c = sub.add_parser("crawl", help="crawl one URL, a sitemap, or discover links")
     c.add_argument("--url")
     c.add_argument("--sitemap")
+    c.add_argument("--discover", action="store_true",
+                   help="follow same-origin links from --url recursively")
+    c.add_argument("--depth", type=int, default=1,
+                   help="with --discover: how many link-discovery rounds (default 1)")
     c.add_argument("--pages-dir", default="pages")
     c.add_argument("--render", action="store_true", help="use Playwright for JS-rendered pages")
     c.set_defaults(fn=cmd_crawl)
@@ -81,6 +88,8 @@ def main() -> None:
     args = ap.parse_args()
     if args.cmd == "crawl" and not (args.url or args.sitemap):
         ap.error("crawl needs --url or --sitemap")
+    if args.cmd == "crawl" and args.discover and not args.url:
+        ap.error("--discover needs --url as base")
     args.fn(args)
 
 

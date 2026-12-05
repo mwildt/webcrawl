@@ -1,11 +1,34 @@
 import hashlib
 import json
 from pathlib import Path
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import requests
+from bs4 import BeautifulSoup
 
 USER_AGENT = "sap-docs-pipeline/0.1 (+internal docs indexer)"
 TIMEOUT = 30
+
+
+def normalize_url(url: str) -> str:
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, ""))
+
+
+def same_origin(url: str, base_url: str) -> bool:
+    a, b = urlsplit(url), urlsplit(base_url)
+    return (a.scheme, a.netloc) == (b.scheme, b.netloc)
+
+
+def discover_links(html: str, base_url: str) -> list[str]:
+    """All same-origin http(s) links on the page, fragments stripped, deduped."""
+    soup = BeautifulSoup(html, "html.parser")
+    links = set()
+    for a in soup.find_all("a", href=True):
+        u = normalize_url(urljoin(base_url, a["href"]))
+        if u.startswith(("http://", "https://")) and same_origin(u, base_url):
+            links.add(u)
+    return sorted(links)
 
 
 def fetch(url: str) -> str:
@@ -41,3 +64,34 @@ def crawl(url: str, pages_dir: Path, use_playwright: bool = False) -> Path:
     if not meta_path.exists():
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return out
+
+
+def crawl_discover(start_url: str, pages_dir: Path, depth: int, use_playwright: bool = False) -> None:
+    """BFS crawl: start URL, then links discovered on each page up to `depth` rounds.
+
+    Only same-origin links are followed. The queue is persisted in
+    pages_dir/queue.json so an interrupted run can resume.
+    """
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    queue_path = pages_dir / "queue.json"
+    crawled = {
+        json.loads(p.read_text(encoding="utf-8"))["url"]
+        for p in pages_dir.glob("*.json")
+        if p.name != queue_path.name
+    }
+    queue = json.loads(queue_path.read_text(encoding="utf-8")) if queue_path.exists() else []
+    if start_url not in crawled and not any(e["url"] == start_url for e in queue):
+        queue.append({"url": start_url, "depth": 0})
+    while queue:
+        entry = queue.pop(0)
+        url, d = entry["url"], entry["depth"]
+        if url in crawled:
+            continue
+        path = crawl(url, pages_dir, use_playwright=use_playwright)
+        crawled.add(url)
+        print(f"crawled {url} -> {path.name} (depth {d})")
+        if d < depth:
+            for link in discover_links(path.read_text(encoding="utf-8"), start_url):
+                if link not in crawled and not any(e["url"] == link for e in queue):
+                    queue.append({"url": link, "depth": d + 1})
+        queue_path.write_text(json.dumps(queue, ensure_ascii=False, indent=2), encoding="utf-8")
