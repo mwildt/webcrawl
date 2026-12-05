@@ -1,0 +1,40 @@
+# sap-docs-pipeline
+
+Crawlt Dokumentationsseiten, entfernt automatisch wiederkehrende Inhalte
+(Menüs, Header, Footer), chunked den Hauptinhalt und baut einen lokalen
+SQLite/FTS5-Suchindex.
+
+## Nutzung
+
+```bash
+pip install -r requirements.txt
+
+# 1. Seite(n) crawlen (einmalig oder als Cronjob)
+python -m sap_docs_pipeline crawl --url https://doku.local/seite --pages-dir pages
+# für JavaScript-gerenderte Seiten:
+python -m sap_docs_pipeline crawl --url https://doku.local/seite --render
+# oder ganze Sitemap:
+python -m sap_docs_pipeline crawl --sitemap https://doku.local/sitemap.xml
+
+# 2. Index bauen (erkennt wiederkehrende Blöcke über alle gecrawlten Seiten)
+python -m sap_docs_pipeline index --pages-dir pages --db docs.db
+
+# 3. Suchen
+python -m sap_docs_pipeline search --db docs.db "Verprobellage anlegen" --limit 5
+```
+
+## Wie die Boilerplate-Erkennung funktioniert
+
+Beim Indexieren werden alle Textblöcke aller gecrawlten Seiten hashed.
+Blöcke, die auf >= 80 % der Seiten vorkommen (Menüs, Footer, Banner),
+werden als Boilerplate markiert und entfernt — zusammen mit den
+klassischen Tags `nav/header/footer/aside`. Danach wird der
+Hauptinhalt über das Element mit der höchsten Textdichte bei niedrigster
+Linkdichte extrahiert.
+
+## Chunking
+
+Der bereinigte Inhalt wird an den Überschriften (h1–h4) in Abschnitte
+geteilt, jeder Abschnitt mit ~400 Wörtern und 40 Wörtern Überlappung in
+Chunks geschnitten. Jeder Chunk trägt `url`, `title` und den
+Überschriften-Pfad als Metadaten.
