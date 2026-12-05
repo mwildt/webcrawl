@@ -59,6 +59,12 @@ def cmd_search(args) -> None:
     indexer.close()
 
 
+def cmd_serve(args) -> None:
+    from .mcp_server import mcp
+
+    mcp.run()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="sap-docs-pipeline")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -88,6 +94,9 @@ def main() -> None:
     s.add_argument("--db", default="docs.db")
     s.add_argument("--limit", type=int, default=5)
     s.set_defaults(fn=cmd_search)
+
+    v = sub.add_parser("serve", help="run the MCP server (stdio)")
+    v.set_defaults(fn=cmd_serve)
 
     args = ap.parse_args()
     if args.cmd == "crawl" and not (args.url or args.sitemap):

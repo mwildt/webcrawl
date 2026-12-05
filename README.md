@@ -31,6 +31,28 @@ python -m sap_docs_pipeline index --pages-dir pages --db docs.db
 python -m sap_docs_pipeline search --db docs.db "Verprobellage anlegen" --limit 5
 ```
 
+## Docker
+
+Image bauen (enthält Pipeline, MCP-Server und Playwright/Chromium für `--render`):
+
+```bash
+docker build -t ghcr.io/mwildt/webcrawl:latest .
+```
+
+Wird automatisch bei Push auf `main` gebaut und nach GHCR publiziert
+(`.github/workflows/docker-build.yml`, Tags: `latest` + kurzer SHA).
+
+```bash
+# MCP-Server (stdio) mit gemountetem Daten-Verzeichnis:
+docker run --rm -i -v "$PWD/data:/data" -e DOCS_DB=/data/docs.db ghcr.io/mwildt/webcrawl:latest
+
+# Pipeline-Kommandos im Container:
+docker run --rm -v "$PWD/data:/data" ghcr.io/mwildt/webcrawl:latest \
+  crawl --url https://doku.local/ --discover --depth 2 --pages-dir /data/pages
+docker run --rm -v "$PWD/data:/data" ghcr.io/mwildt/webcrawl:latest \
+  index --pages-dir /data/pages --db /data/docs.db
+```
+
 ## MCP-Server
 
 `mcp_server.py` stellt den Index als MCP-Server (stdio) bereit mit den Tools
