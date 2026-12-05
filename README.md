@@ -74,12 +74,36 @@ Client-Konfiguration (z. B. Claude Desktop / MCP-Clients):
   "mcpServers": {
     "sap-docs": {
       "command": "python",
-      "args": ["-m", "sap_docs_pipeline.mcp_server"],
+      "args": ["-m", "sap_docs_pipeline", "serve"],
       "env": { "DOCS_DB": "/pfad/zu/docs.db" }
     }
   }
 }
 ```
+
+### Per URL (Streamable HTTP)
+
+Statt stdio kann der Server als HTTP-Endpoint laufen — der Agent bindet ihn
+dann per URL ein:
+
+```bash
+# lokal:
+DOCS_DB=/pfad/zu/docs.db python -m sap_docs_pipeline serve --transport streamable-http --port 8000
+# im Container:
+docker run --rm -p 8000:8000 -v "$PWD/data:/data" \
+  -e DOCS_DB=/data/docs.db ghcr.io/mwildt/webcrawl:latest \
+  serve --transport streamable-http --host 0.0.0.0 --port 8000
+```
+
+```json
+{
+  "mcpServers": {
+    "sap-docs": { "url": "http://dein-host:8000/mcp" }
+  }
+}
+```
+
+Env-Alternativen: `MCP_TRANSPORT`, `MCP_HOST`, `MCP_PORT`.
 
 ## Wie die Boilerplate-Erkennung funktioniert
 

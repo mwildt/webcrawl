@@ -69,9 +69,9 @@ def cmd_search(args) -> None:
 
 
 def cmd_serve(args) -> None:
-    from .mcp_server import mcp
+    from .mcp_server import main as serve_main
 
-    mcp.run()
+    serve_main(transport=args.transport, host=args.host, port=args.port)
 
 
 def main() -> None:
@@ -104,7 +104,10 @@ def main() -> None:
     s.add_argument("--limit", type=int, default=5)
     s.set_defaults(fn=cmd_search)
 
-    v = sub.add_parser("serve", help="run the MCP server (stdio)")
+    v = sub.add_parser("serve", help="run the MCP server")
+    v.add_argument("--transport", choices=["stdio", "streamable-http"], default="stdio")
+    v.add_argument("--host", default="127.0.0.1")
+    v.add_argument("--port", type=int, default=8000)
     v.set_defaults(fn=cmd_serve)
 
     args = ap.parse_args()

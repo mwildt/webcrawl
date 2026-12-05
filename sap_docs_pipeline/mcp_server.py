@@ -38,5 +38,18 @@ def index_stats() -> dict:
         indexer.close()
 
 
+def main(transport: str = "stdio", host: str = "127.0.0.1", port: int = 8000) -> None:
+    if transport == "streamable-http":
+        mcp.settings.host = host
+        mcp.settings.port = port
+        mcp.run(transport="streamable-http")
+    else:
+        mcp.run()
+
+
 if __name__ == "__main__":
-    mcp.run()
+    main(
+        transport=os.environ.get("MCP_TRANSPORT", "stdio"),
+        host=os.environ.get("MCP_HOST", "127.0.0.1"),
+        port=int(os.environ.get("MCP_PORT", "8000")),
+    )
