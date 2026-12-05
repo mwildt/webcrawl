@@ -23,6 +23,30 @@ python -m sap_docs_pipeline index --pages-dir pages --db docs.db
 python -m sap_docs_pipeline search --db docs.db "Verprobellage anlegen" --limit 5
 ```
 
+## MCP-Server
+
+`mcp_server.py` stellt den Index als MCP-Server (stdio) bereit mit den Tools
+`search_docs(query, limit)` und `index_stats()`. Datenbank-Pfad über die
+Umgebungsvariable `DOCS_DB` (Standard: `docs.db`).
+
+```bash
+DOCS_DB=/pfad/zu/docs.db python -m sap_docs_pipeline.mcp_server
+```
+
+Client-Konfiguration (z. B. Claude Desktop / MCP-Clients):
+
+```json
+{
+  "mcpServers": {
+    "sap-docs": {
+      "command": "python",
+      "args": ["-m", "sap_docs_pipeline.mcp_server"],
+      "env": { "DOCS_DB": "/pfad/zu/docs.db" }
+    }
+  }
+}
+```
+
 ## Wie die Boilerplate-Erkennung funktioniert
 
 Beim Indexieren werden alle Textblöcke aller gecrawlten Seiten hashed.
