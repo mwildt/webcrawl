@@ -54,8 +54,17 @@ def fetch(url: str) -> str:
     return resp.text
 
 
-def render(url: str) -> str:
+def render(url: str, browser=None) -> str:
     from playwright.sync_api import sync_playwright
+
+    if browser is not None:
+        page = browser.new_page()
+        try:
+            page.goto(url, wait_until="networkidle", timeout=60_000)
+            page.wait_for_selector("body", timeout=30_000)
+            return page.content()
+        finally:
+            page.close()
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -68,8 +77,8 @@ def render(url: str) -> str:
             browser.close()
 
 
-def crawl(url: str, pages_dir: Path, use_playwright: bool = False) -> Path:
-    html = render(url) if use_playwright else fetch(url)
+def crawl(url: str, pages_dir: Path, use_playwright: bool = False, browser=None) -> Path:
+    html = render(url, browser=browser) if use_playwright else fetch(url)
     digest = hashlib.sha256(html.encode("utf-8")).hexdigest()
     pages_dir.mkdir(parents=True, exist_ok=True)
     out = pages_dir / f"{digest}.html"
@@ -103,18 +112,31 @@ def crawl_discover(start_url: str, pages_dir: Path, depth: int,
     queue = json.loads(queue_path.read_text(encoding="utf-8")) if queue_path.exists() else []
     if start_url not in crawled and not any(e["url"] == start_url for e in queue):
         queue.append({"url": start_url, "depth": 0})
-    while queue:
-        entry = queue.pop(0)
-        url, d = entry["url"], entry["depth"]
-        if url in crawled:
-            continue
-        path = crawl(url, pages_dir, use_playwright=use_playwright)
-        crawled.add(url)
-        crawled_path.write_text(json.dumps(sorted(crawled), ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"crawled {url} -> {path.name} (depth {d})")
-        if d < depth:
-            for link in discover_links(path.read_text(encoding="utf-8"), start_url,
-                                       keep_fragments=keep_fragments):
-                if link not in crawled and not any(e["url"] == link for e in queue):
-                    queue.append({"url": link, "depth": d + 1})
-        queue_path.write_text(json.dumps(queue, ensure_ascii=False, indent=2), encoding="utf-8")
+    browser = None
+    pw = None
+    if use_playwright:
+        from playwright.sync_api import sync_playwright
+
+        pw = sync_playwright().start()
+        browser = pw.chromium.launch()
+    try:
+        while queue:
+            entry = queue.pop(0)
+            url, d = entry["url"], entry["depth"]
+            if url in crawled:
+                continue
+            path = crawl(url, pages_dir, use_playwright=use_playwright, browser=browser)
+            crawled.add(url)
+            crawled_path.write_text(json.dumps(sorted(crawled), ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"crawled {url} -> {path.name} (depth {d})")
+            if d < depth:
+                for link in discover_links(path.read_text(encoding="utf-8"), start_url,
+                                           keep_fragments=keep_fragments):
+                    if link not in crawled and not any(e["url"] == link for e in queue):
+                        queue.append({"url": link, "depth": d + 1})
+            queue_path.write_text(json.dumps(queue, ensure_ascii=False, indent=2), encoding="utf-8")
+    finally:
+        if browser is not None:
+            browser.close()
+        if pw is not None:
+            pw.stop()
