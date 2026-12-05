@@ -34,7 +34,15 @@ def cmd_index(args) -> None:
     htmls = [pages_dir / m["file"] for m in (json.loads(p.read_text()) for p in metas)]
     raw = [p.read_text(encoding="utf-8") for p in htmls]
 
-    boilerplate = find_boilerplate_signatures(raw, threshold=args.threshold)
+    from bs4 import BeautifulSoup
+
+    def text_key(html: str) -> str:
+        import re
+
+        return re.sub(r"\s+", " ", BeautifulSoup(html, "html.parser").get_text(" ", strip=True)).lower()
+
+    unique_raw = list({text_key(h): h for h in raw}.values())
+    boilerplate = find_boilerplate_signatures(unique_raw, threshold=args.threshold)
     print(f"detected {len(boilerplate)} recurring boilerplate signatures")
 
     indexer = Indexer(Path(args.db))

@@ -20,15 +20,29 @@ def block_signature(tag) -> str | None:
     return hashlib.sha1(f"{tag.name}|{text[:300]}".encode("utf-8")).hexdigest()
 
 
+MAX_CONTENT_SHARE = 0.4
+
+
 def find_boilerplate_signatures(pages_html: list[str], threshold: float = 0.8) -> set[str]:
-    """Signatures of text blocks that recur on >= threshold of all pages."""
+    """Signatures of text blocks that recur on >= threshold of all pages.
+
+    Blocks making up a large share of a page (the main content container)
+    are never treated as boilerplate — otherwise near-duplicate pages
+    (e.g. fragment variants of one page) would erase their own content.
+    """
     n = len(pages_html)
     if n < 2:
         return set()
     counter: Counter[str] = Counter()
     for html in pages_html:
         soup = BeautifulSoup(html, "html.parser")
+        page_text_len = len(normalize(soup.get_text(" ", strip=True)))
+        if page_text_len == 0:
+            continue
         for el in soup.find_all(True):
+            text = normalize(el.get_text(" ", strip=True))
+            if len(text) > MAX_CONTENT_SHARE * page_text_len:
+                continue
             sig = block_signature(el)
             if sig:
                 counter[sig] += 1
