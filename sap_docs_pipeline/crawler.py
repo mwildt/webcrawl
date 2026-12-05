@@ -10,9 +10,10 @@ USER_AGENT = "sap-docs-pipeline/0.1 (+internal docs indexer)"
 TIMEOUT = 30
 
 
-def normalize_url(url: str) -> str:
+def normalize_url(url: str, keep_fragment: bool = False) -> str:
     parts = urlsplit(url)
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, ""))
+    fragment = parts.fragment if keep_fragment else ""
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, fragment))
 
 
 def same_origin(url: str, base_url: str) -> bool:
@@ -20,12 +21,16 @@ def same_origin(url: str, base_url: str) -> bool:
     return (a.scheme, a.netloc) == (b.scheme, b.netloc)
 
 
-def discover_links(html: str, base_url: str) -> list[str]:
-    """All same-origin http(s) links on the page, fragments stripped, deduped."""
+def discover_links(html: str, base_url: str, keep_fragments: bool = False) -> list[str]:
+    """All same-origin http(s) links on the page, deduped.
+
+    Fragments are stripped unless keep_fragments is set — with hash-routed
+    SPAs the fragment is the route, so each fragment URL is a distinct page.
+    """
     soup = BeautifulSoup(html, "html.parser")
     links = set()
     for a in soup.find_all("a", href=True):
-        u = normalize_url(urljoin(base_url, a["href"]))
+        u = normalize_url(urljoin(base_url, a["href"]), keep_fragment=keep_fragments)
         if u.startswith(("http://", "https://")) and same_origin(u, base_url):
             links.add(u)
     return sorted(links)
@@ -66,18 +71,22 @@ def crawl(url: str, pages_dir: Path, use_playwright: bool = False) -> Path:
     return out
 
 
-def crawl_discover(start_url: str, pages_dir: Path, depth: int, use_playwright: bool = False) -> None:
+def crawl_discover(start_url: str, pages_dir: Path, depth: int,
+                   use_playwright: bool = False, keep_fragments: bool = False) -> None:
     """BFS crawl: start URL, then links discovered on each page up to `depth` rounds.
 
     Only same-origin links are followed. The queue is persisted in
-    pages_dir/queue.json so an interrupted run can resume.
+    pages_dir/queue.json so an interrupted run can resume. With
+    keep_fragments=True, hash-routed SPA URLs (#/route) count as distinct
+    pages and should be crawled with use_playwright=True.
     """
     pages_dir.mkdir(parents=True, exist_ok=True)
     queue_path = pages_dir / "queue.json"
-    crawled = {
+    crawled_path = pages_dir / "crawled.json"
+    crawled = set(json.loads(crawled_path.read_text(encoding="utf-8"))) if crawled_path.exists() else {
         json.loads(p.read_text(encoding="utf-8"))["url"]
         for p in pages_dir.glob("*.json")
-        if p.name != queue_path.name
+        if p.name not in (queue_path.name, crawled_path.name)
     }
     queue = json.loads(queue_path.read_text(encoding="utf-8")) if queue_path.exists() else []
     if start_url not in crawled and not any(e["url"] == start_url for e in queue):
@@ -89,9 +98,11 @@ def crawl_discover(start_url: str, pages_dir: Path, depth: int, use_playwright: 
             continue
         path = crawl(url, pages_dir, use_playwright=use_playwright)
         crawled.add(url)
+        crawled_path.write_text(json.dumps(sorted(crawled), ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"crawled {url} -> {path.name} (depth {d})")
         if d < depth:
-            for link in discover_links(path.read_text(encoding="utf-8"), start_url):
+            for link in discover_links(path.read_text(encoding="utf-8"), start_url,
+                                       keep_fragments=keep_fragments):
                 if link not in crawled and not any(e["url"] == link for e in queue):
                     queue.append({"url": link, "depth": d + 1})
         queue_path.write_text(json.dumps(queue, ensure_ascii=False, indent=2), encoding="utf-8")

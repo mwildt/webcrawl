@@ -20,6 +20,9 @@ python -m sap_docs_pipeline crawl --url https://doku.local/ --discover --depth 2
 # --depth = Anzahl Rekursionsrunden (Default 1): 0 = nur Startseite,
 # 1 = Startseite + deren Links, 2 = zusätzlich Links der Links usw.
 # Die Queue liegt in pages/queue.json, unterbrochene Läufe werden fortgesetzt.
+# Hash-Routing (SPA): Fragment-URLs als eigene Seiten crawlen + rendern:
+python -m sap_docs_pipeline crawl --url https://doku.local/app --discover --depth 2 --keep-fragments --render
+# ohne --keep-fragments wird das Fragment abgeschnitten (Anker = dieselbe Seite)
 
 # 2. Index bauen (erkennt wiederkehrende Blöcke über alle gecrawlten Seiten)
 python -m sap_docs_pipeline index --pages-dir pages --db docs.db

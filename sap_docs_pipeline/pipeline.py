@@ -10,7 +10,8 @@ from .indexer import Indexer
 
 def cmd_crawl(args) -> None:
     if args.discover:
-        crawl_discover(args.url, Path(args.pages_dir), depth=args.depth, use_playwright=args.render)
+        crawl_discover(args.url, Path(args.pages_dir), depth=args.depth,
+                       use_playwright=args.render, keep_fragments=args.keep_fragments)
         return
     urls = [args.url]
     if args.sitemap:
@@ -69,6 +70,9 @@ def main() -> None:
                    help="follow same-origin links from --url recursively")
     c.add_argument("--depth", type=int, default=1,
                    help="with --discover: how many link-discovery rounds (default 1)")
+    c.add_argument("--keep-fragments", action="store_true",
+                   help="with --discover: treat #fragment URLs as distinct pages "
+                        "(hash-routed SPAs; combine with --render)")
     c.add_argument("--pages-dir", default="pages")
     c.add_argument("--render", action="store_true", help="use Playwright for JS-rendered pages")
     c.set_defaults(fn=cmd_crawl)
